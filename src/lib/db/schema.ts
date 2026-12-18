@@ -33,6 +33,7 @@ export const events = racegate.table("events", {
   description: text("description").notNull().default(""),
   bannerUrl: text("banner_url"),
   status: eventStatus("status").notNull().default("DRAFT"),
+  timezone: text("timezone").notNull().default("Asia/Jakarta"),
   isDemo: boolean("is_demo").notNull().default(false),
   createdAt: createdAt(),
 });
@@ -82,6 +83,7 @@ export const registrations = racegate.table("registrations", {
   jerseySize: text("jersey_size"),
   qualifierUrl: text("qualifier_url"),
   amountPaidIdr: rupiah("amount_paid_idr").notNull(),
+  earlyBird: boolean("early_bird").notNull().default(false),
   status: registrationStatus("status").notNull().default("PENDING_PAYMENT"),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   qrToken: text("qr_token"),

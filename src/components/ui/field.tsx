@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-export const controlStyles = "w-full rounded-md border border-[#7f8ca1] bg-paper px-3.5 text-base placeholder:text-[#667389] aria-invalid:border-fail aria-invalid:ring-1 aria-invalid:ring-fail";
+export const controlStyles = "w-full rounded-md border border-[#7f8ca1] bg-paper px-3.5 text-base placeholder:text-[#667389] disabled:cursor-not-allowed disabled:bg-fog disabled:text-muted aria-invalid:border-fail aria-invalid:ring-1 aria-invalid:ring-fail";
 
 export const Input = ({ className, ...props }: ComponentProps<"input">) => <input className={cn(controlStyles, "h-11", className)} {...props} />;
 export const Textarea = ({ className, ...props }: ComponentProps<"textarea">) => <textarea className={cn(controlStyles, "min-h-32 py-2.5 leading-relaxed", className)} {...props} />;

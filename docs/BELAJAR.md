@@ -64,3 +64,39 @@ Service role key melewati semua RLS di seluruh proyek. Proyek ini juga dipakai R
 
 Counter Redis memakai key `category:{id}:available`, dan halaman seperti simulator atau scanner memakai id event di URL. Kalau id berubah setiap reset, key Redis lama menumpuk dan tautan demo di README rusak. Dengan id tetap, reset cukup menimpa key yang sama dan semua tautan tetap jalan.
 </details>
+
+## 8. Apa yang terjadi kalau pesan QStash untuk melepas hold tidak pernah datang?
+
+**Petunjuk:** lihat apa yang dikerjakan skrip lock sebelum memeriksa sisa slot.
+
+<details><summary>Jawaban</summary>
+
+Skrip lock selalu memeriksa sorted set `category:{id}:holds` lebih dulu. Hold yang skornya (waktu habis) sudah lewat dihapus dan slotnya dikembalikan, semua di dalam skrip yang sama. Jadi slot tetap kembali ke publik pada percobaan berikutnya, tanpa worker. QStash dan sweep hanya menyusulkan status `EXPIRED` di PostgreSQL. Ini yang disebut self-healing stock.
+</details>
+
+## 9. QStash, sweep, dan tombol batal bisa melepas hold yang sama hampir bersamaan. Kenapa slotnya tidak bertambah dua kali?
+
+**Petunjuk:** apa yang dikembalikan `ZREM` kalau anggotanya sudah tidak ada?
+
+<details><summary>Jawaban</summary>
+
+`ZREM` mengembalikan 1 hanya untuk pemanggil yang benar-benar menghapus anggota itu, dan 0 untuk yang datang belakangan. Skrip release hanya menaikkan counter kalau `ZREM` mengembalikan 1, dan semuanya terjadi di dalam satu skrip Lua. Di PostgreSQL, baris registrasi dikunci `FOR UPDATE` dan statusnya diperiksa, jadi hanya satu pemanggil yang mengubah `PENDING_PAYMENT` menjadi `EXPIRED` atau `CANCELLED`. Ini idempotensi di dua tempat.
+</details>
+
+## 10. Kenapa permintaan yang kehabisan slot tidak menyentuh PostgreSQL sama sekali?
+
+**Petunjuk:** dalam war tiket, berapa banyak permintaan yang kalah dibanding yang menang?
+
+<details><summary>Jawaban</summary>
+
+Dengan 3 slot dan 500 permintaan, 497 pasti kalah. Kalau semuanya membuka transaksi di PostgreSQL, koneksi pooler habis dan pelari yang menang ikut melambat. Skrip Lua menjawab `-1` dalam hitungan mikrodetik, dan server langsung membalas `409 SOLD_OUT`. Hanya 3 pemenang yang menulis ke database. Batas 120 percobaan per menit per IP juga dihitung di Redis.
+</details>
+
+## 11. Penyelenggara menambah kuota 100K dari 60 menjadi 70 saat war tiket berlangsung. Kenapa counter Redis tidak di-`SET` ulang dari database?
+
+**Petunjuk:** ingat pertanyaan 3. Apa beda `SET` dengan menambah selisihnya?
+
+<details><summary>Jawaban</summary>
+
+`SET` menimpa counter dengan angka hasil hitungan yang mungkin sudah basi, sehingga slot yang baru dikunci bisa dijual dua kali. Skrip adjust menambahkan selisihnya saja (+10) secara atomik, jadi kunci yang terjadi di saat yang sama tetap terhitung. Kalau kuota dikurangi dan hasilnya di bawah nol, skrip menolak dan transaksi database ikut dibatalkan.
+</details>

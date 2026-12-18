@@ -81,7 +81,7 @@ export function buildDemo(now: Date, organizerId: string): DemoData {
 
   const eventRows: EventRow[] = [
     {
-      id: DEMO_IDS.rinjani, organizerId, slug: DEMO_SLUGS.rinjani, status: "PUBLISHED", isDemo: true, eventDate: rinjaniDate,
+      id: DEMO_IDS.rinjani, organizerId, slug: DEMO_SLUGS.rinjani, status: "PUBLISHED", isDemo: true, eventDate: rinjaniDate, timezone: "Asia/Makassar",
       title: `Rinjani Skyrun ${yearOf(rinjaniDate)}`, location: "Sembalun, Lombok Timur, Nusa Tenggara Barat",
       description: "Lari lintas alam dari Sembalun menuju bibir kawah Gunung Rinjani. Start pukul 05.00 WITA. Kategori 50K dan 100K wajib melampirkan hasil lomba trail sebelumnya.",
     },
@@ -150,7 +150,7 @@ export function buildDemo(now: Date, organizerId: string): DemoData {
       const discount = !promo ? 0 : promo.discountType === "FIXED_IDR" ? promo.discountValue : Math.round((price * promo.discountValue) / 100);
       const base = {
         eventId: c.eventId, categoryId: c.id, categoryName: c.name, promoCodeId: promo?.id ?? null, ticketCode: newTicketCode(),
-        amountPaidIdr: Math.max(0, price - discount), createdAt, expiresAt: new Date(time + 10 * 60_000),
+        amountPaidIdr: Math.max(0, price - discount), earlyBird: early && !isExpired, createdAt, expiresAt: new Date(time + 10 * 60_000),
       };
       if (isExpired) {
         // Locked a slot, started the form, and let the 10 minutes run out.

@@ -2,13 +2,15 @@
 
 Pendaftaran lomba lari trail yang tahan war tiket. Saat ratusan pelari menekan **Daftar** di detik yang sama, RaceGate memastikan kuota 60 berarti 60 pelari, bukan 61. Proyek portofolio oleh **Andi Bachdar DD**.
 
-**Status:** Fase 1 dari 4 selesai.
+**Live:** https://racegate-ticketing.vercel.app
+
+**Status:** Fase 2 dari 4 selesai.
 
 | Fase | Isi | Status |
 | --- | --- | --- |
 | 1 | Skema, RLS, login, demo 1 klik, seeder event trail, sinkronisasi kuota ke Redis | Selesai |
-| 2 | Kelola event, kategori, dan promo; kunci slot atomik dengan Lua; pelepasan hold 10 menit lewat QStash; halaman event publik | Berikutnya |
-| 3 | Midtrans Snap, webhook idempoten, nomor BIB berurutan, simulator 50 bot vs 3 slot | |
+| 2 | Kelola event, kategori, dan promo; kunci slot atomik dengan Lua; pelepasan hold 10 menit lewat QStash; halaman event publik dan formulir pelari | Selesai |
+| 3 | Midtrans Snap, webhook idempoten, nomor BIB berurutan, simulator 50 bot vs 3 slot | Berikutnya |
 | 4 | Race pass QR, scanner offline dengan IndexedDB, deploy akhir | |
 
 ## Coba demo
@@ -22,6 +24,10 @@ Buka halaman depan lalu tekan **Masuk ke demo penyelenggara**. Kamu masuk sebaga
 | Bromo Midnight Trail | Selesai | 298 pelari, 287 sudah mengambil race pack |
 
 Dashboard membandingkan sisa slot menurut PostgreSQL dengan counter di Redis. Tombol **Kembalikan data demo** membangun ulang semuanya dan menyamakan counter Redis.
+
+**Sebagai pelari:** buka [`/events/rinjani-skyrun`](https://racegate-ticketing.vercel.app/events/rinjani-skyrun), tekan **Amankan slot** di kategori 100K, lalu isi data pelari dalam 10 menit. Sisa slot di halaman event turun saat itu juga, dan naik lagi kalau kamu menekan **Batalkan dan lepas slot** atau waktunya habis. Kode promo `RINJANI10` masih bisa dipakai; `TEMANLARI` sudah habis.
+
+**Sebagai penyelenggara:** klik nama event di dashboard untuk mengubah kategori, kuota, harga early bird, dan kode promo, atau membuka dan menutup pendaftaran. Event baru dibuat lewat **Buat event**.
 
 ## Teknologi
 
@@ -57,7 +63,7 @@ Setiap query untuk penyelenggara yang login berjalan di transaksi yang memanggil
 
 ## Alur kunci slot dan pembayaran
 
-Rancangan alur yang dibangun di fase 2 dan 3:
+Penguncian slot dan pelepasan hold sudah berjalan (fase 2). Pembayaran Midtrans dan nomor BIB menyusul di fase 3.
 
 ```mermaid
 sequenceDiagram
@@ -85,6 +91,34 @@ sequenceDiagram
     A->>R: INCR, slot kembali ke publik
   end
 ```
+
+## Kunci di Redis
+
+| Key | Isi |
+| --- | --- |
+| `category:{id}:available` | Slot yang masih bisa dikunci. Hanya ada selama event berstatus dibuka |
+| `category:{id}:holds` | Sorted set hold yang belum dibayar, skornya waktu habis (ms), anggotanya `{registrationId}\|{promoKey}` |
+| `hold:{registrationId}` | Hold itu sendiri, kedaluwarsa setelah 10 menit |
+| `promo:{eventId}:{KODE}:remaining` | Sisa pemakaian kode promo. Hanya ada selama kodenya aktif dan event dibuka |
+
+Tiga skrip Lua di `src/lib/slots/scripts.ts` adalah satu-satunya yang mengubah counter selama penjualan:
+
+- **lock**: mengembalikan dulu slot dari hold yang sudah lewat 10 menit, lalu memeriksa dan mengurangi slot (dan kode promo) dalam satu langkah.
+- **release**: menghapus hold dari sorted set, dan hanya kalau penghapusan itu berhasil, mengembalikan slotnya. Dipanggil QStash, tombol batal, atau sweep, berapa kali pun, slot hanya kembali sekali.
+- **adjust**: menggeser counter saat penyelenggara mengubah kuota di tengah penjualan, dan menolak kalau hasilnya di bawah nol.
+
+Karena skrip lock sendiri mengambil kembali hold yang kedaluwarsa, slot tetap kembali walau pesan QStash hilang. QStash dan sweep di dashboard hanya menyusulkan status `EXPIRED` di PostgreSQL.
+
+## API
+
+| Method dan path | Fungsi |
+| --- | --- |
+| `POST /api/registrations/lock` | Kunci satu slot. `200` dengan hold, `409 SOLD_OUT` tanpa menyentuh PostgreSQL, `422 PROMO_INVALID`, `409 PROMO_USED_UP`, `429` lebih dari 120 percobaan per menit per IP |
+| `PATCH /api/registrations/{id}` | Simpan data pelari selama hold berjalan, `410` kalau sudah habis |
+| `POST /api/registrations/{id}/cancel` | Lepas slot sebelum 10 menit |
+| `GET /api/events/{id}/availability` | Counter live dari Redis, diambil halaman event setiap 3 detik |
+| `POST /api/workers/release-hold` | Dipanggil QStash setelah 10 menit, wajib bertanda tangan QStash |
+| `GET /api/health` | Cek koneksi PostgreSQL dan Redis |
 
 ## Model data
 
@@ -131,6 +165,8 @@ TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/racegate_test npm 
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | ya | Publishable key Supabase, hanya untuk login |
 | `DATABASE_URL` | ya | Role `racegate_app` lewat transaction pooler (port 6543) |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | ya | Counter slot. Tanpa ini halaman tetap tampil, tapi slot tidak bisa dikunci |
+| `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` | disarankan | Menjadwalkan pelepasan hold 10 menit. Tanpa ini, skrip lock tetap mengambil kembali hold yang kedaluwarsa |
+| `QSTASH_URL` | tidak | Alamat QStash sesuai region akun, misalnya `https://qstash-us-east-1.upstash.io` |
 | `QR_PRIVATE_KEY` | ya | Kunci privat ES256 untuk race pass (lihat `.env.example`) |
 | `DEMO_PASSWORD` | untuk demo | Kata sandi akun `demo@racegate.id` |
 | `APP_URL` | tidak | Alamat publik. Di Vercel, domain produksi dipakai jika kosong |
@@ -143,6 +179,10 @@ TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/racegate_test npm 
 - **`webhook_events` unik per (transaksi, status), bukan per transaksi.** Midtrans mengirim notifikasi `pending` lalu `settlement` dengan `transaction_id` yang sama. Kalau kuncinya hanya `transaction_id`, notifikasi settlement dianggap duplikat dan pembayaran tidak pernah terkonfirmasi.
 - **Tanpa trigger pendaftaran di `auth.users`.** Supabase Auth proyek ini dipakai bersama aplikasi lain, jadi profil penyelenggara dibuat oleh `racegate_private.ensure_profile()` saat dashboard pertama kali dibuka.
 - **Tahun di nama event demo mengikuti tanggalnya.** Event demo selalu dibuat beberapa bulan ke depan dari hari reset, jadi "Rinjani Skyrun 2026" dari PRD menjadi Rinjani Skyrun dengan tahun yang sesuai.
+- **Key promo `promo:{eventId}:{KODE}:remaining`, bukan `promo:{code}:remaining`.** Kode promo unik per event, jadi dua event boleh punya kode `EARLYBIRD` masing-masing.
+- **Permintaan lock menyertakan `eventId`.** Dengan begitu kunci promo bisa dibentuk tanpa membaca PostgreSQL. Kalau kategori ternyata bukan milik event itu, database menolak, dan slot serta promo dikembalikan ke Redis.
+- **Early bird dihitung dari pelari terkonfirmasi ditambah hold early bird yang masih berjalan.** Kalau hanya dari `confirmed_count` seperti di PRD, 50 orang yang mengunci bersamaan saat early bird tinggal 1 akan semuanya mendapat harga early bird.
+- **Kolom tambahan `registrations.early_bird` dan `events.timezone`.** Yang pertama untuk aturan di atas, yang kedua supaya jam start ditampilkan sesuai lokasi (05.00 WITA di Lombok, bukan 04.00 WIB).
 - **Next.js 16**, versi stabil terbaru, memenuhi syarat "Next.js 15+".
 
 ## Catatan belajar

@@ -2,7 +2,7 @@ import "server-only";
 import { eq, inArray } from "drizzle-orm";
 import { asServer, type Tx } from "@/lib/db/client";
 import { categories, events, profiles, promoCodes, registrations, webhookEvents } from "@/lib/db/schema";
-import { syncQuotas, type SyncResult } from "@/lib/quota";
+import { syncEvents, type SyncResult } from "@/lib/quota";
 import { signRacePass } from "@/lib/race-pass";
 import { buildDemo, DEMO_ORGANIZER, type RegistrationRow } from "./data";
 
@@ -34,7 +34,7 @@ export async function resetDemo({ organizerId, olderThanHours }: { organizerId: 
   // Ids up front: each pass is signed over its registration id before the rows are written.
   for (const row of data.registrations) row.id = crypto.randomUUID();
 
-  const categoryIds = await asServer(async (tx) => {
+  const eventIds = await asServer(async (tx) => {
     const [profile] = await tx.select().from(profiles).where(eq(profiles.id, organizerId)).for("update");
     if (!profile) throw new Error("The demo profile does not exist yet");
     if (olderThanHours && profile.demoResetAt && now.getTime() - profile.demoResetAt.getTime() < olderThanHours * 3_600_000) return null;
@@ -50,8 +50,8 @@ export async function resetDemo({ organizerId, olderThanHours }: { organizerId: 
     await insertAll(tx, promoCodes, data.promos);
     await insertAll(tx, registrations, await withPasses(data.registrations));
     await tx.update(profiles).set({ demoResetAt: now, fullName: DEMO_ORGANIZER }).where(eq(profiles.id, organizerId));
-    return data.categories.map((c) => c.id);
+    return data.events.map((e) => e.id!);
   });
-  if (!categoryIds) return { reset: false, redis: null };
-  return { reset: true, redis: await syncQuotas(categoryIds) };
+  if (!eventIds) return { reset: false, redis: null };
+  return { reset: true, redis: await syncEvents(eventIds) };
 }

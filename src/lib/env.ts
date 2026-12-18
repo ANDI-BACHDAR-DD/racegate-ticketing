@@ -12,6 +12,12 @@ const schema = z.object({
   // Upstash Redis holds the live slot counters. Without it, pages still load but no slot can be locked.
   UPSTASH_REDIS_REST_URL: optional,
   UPSTASH_REDIS_REST_TOKEN: optional,
+  // QStash schedules the release of each unpaid hold 10 minutes after it was taken. Without it, the lock script still
+  // reclaims expired holds itself, on the next attempt to lock a place in that category.
+  QSTASH_TOKEN: optional,
+  QSTASH_URL: optional,
+  QSTASH_CURRENT_SIGNING_KEY: optional,
+  QSTASH_NEXT_SIGNING_KEY: optional,
   // ES256 private key (PKCS#8 DER, base64url) that signs race passes. Scanners verify with the public half only.
   QR_PRIVATE_KEY: optional,
 });

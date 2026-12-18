@@ -16,12 +16,12 @@ export async function signUp(name = "Penyelenggara Uji", appMeta: Record<string,
   return { id, email };
 }
 
-/** An organizer with one published event and one category. */
-export async function race(quota = 10) {
+/** An organizer with one event (published unless asked otherwise) and one category. */
+export async function race(quota = 10, status: "DRAFT" | "PUBLISHED" | "CLOSED" = "PUBLISHED", extra: Partial<typeof categories.$inferInsert> = {}) {
   const organizer = await signUp();
   const slug = `uji-${randomUUID().slice(0, 8)}`;
-  const [event] = await asServer((tx) => tx.insert(events).values({ organizerId: organizer.id, title: "Lomba Uji", slug, location: "Kaliurang", eventDate: new Date(Date.now() + 30 * 86_400_000), status: "PUBLISHED" }).returning());
-  const [category] = await asServer((tx) => tx.insert(categories).values({ eventId: event!.id, name: "10K Uji", bibPrefix: "10K", distanceKm: 10, cutOffHours: 3, totalQuota: quota, earlyBirdQuota: 2, earlyBirdPriceIdr: 200_000, regularPriceIdr: 250_000 }).returning());
+  const [event] = await asServer((tx) => tx.insert(events).values({ organizerId: organizer.id, title: "Lomba Uji", slug, location: "Kaliurang", eventDate: new Date(Date.now() + 30 * 86_400_000), status }).returning());
+  const [category] = await asServer((tx) => tx.insert(categories).values({ eventId: event!.id, name: "10K Uji", bibPrefix: "10K", distanceKm: 10, cutOffHours: 3, totalQuota: quota, earlyBirdQuota: 2, earlyBirdPriceIdr: 200_000, regularPriceIdr: 250_000, ...extra }).returning());
   return { organizer, event: event!, category: category! };
 }
 
@@ -37,3 +37,6 @@ export async function failsWith(promise: Promise<unknown>): Promise<string | und
 }
 
 export { newTicketCode as ticket } from "@/lib/demo/data";
+
+/** A different client address per test, so the per-IP limit of one test never spills into another. */
+export const someIp = () => `10.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`;
