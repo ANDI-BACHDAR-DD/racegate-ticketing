@@ -6,6 +6,23 @@ Pendaftaran lomba lari trail yang tahan war tiket. Saat ratusan pelari menekan *
 
 **Status:** keempat fase selesai.
 
+> **In English:** a ticketing platform for trail races that sells exactly the places it has during a flash sale. Atomic Redis Lua scripts hold each place for 10 minutes, Midtrans payments are confirmed by an idempotent webhook that issues sequential bib numbers, race passes are ES256-signed QR codes, and the race pack desk checks runners in offline with IndexedDB. 67 tests run against real PostgreSQL and Redis on every push.
+
+## Sorotan
+
+| | |
+| --- | --- |
+| **Nol oversell** | 50 bot berebut 3 slot di situs live: tepat 3 mendapat `200 LOCKED`, 47 mendapat `409 SOLD_OUT`, dalam 1,5 detik. Cek dan pengurangan kuota terjadi dalam satu skrip Lua di Redis. |
+| **Hold 10 menit yang pasti berakhir** | Tiga jalan melepas slot yang tidak dibayar: QStash setelah 10 menit, notifikasi `expire` dari Midtrans, dan skrip lock yang mengambil kembali hold kedaluwarsa. Pelepasan bersifat idempoten, jadi slot tidak pernah bertambah dua kali. |
+| **Webhook pembayaran yang aman diulang** | Tanda tangan SHA-512 dicek dalam waktu konstan, nominal harus sama persis, dan notifikasi yang sama tidak pernah menghasilkan dua nomor BIB. Diuji dengan 5 salinan yang datang bersamaan. |
+| **Race pass anti-palsu** | QR berisi JWT ES256. Scanner hanya memegang kunci publik, jadi HP panitia yang hilang tidak bisa dipakai membuat pass. |
+| **Check-in tanpa sinyal** | Manifest dan antrean check-in di IndexedDB, halaman disimpan service worker. Dua meja yang memindai pelari yang sama secara offline diselesaikan dengan aturan "pindaian paling awal menang". |
+| **Keamanan berlapis di database** | Tanpa service role key. Penyelenggara bekerja lewat role dengan row-level security dan hak per kolom, sehingga query yang lupa filter pun tidak bisa melihat event orang lain. |
+
+| Simulator war tiket | Race pass | Scanner offline |
+| --- | --- | --- |
+| ![Simulator: 50 bot berebut 3 slot, 3 menang dan 47 ditolak](docs/screenshots/simulator.png) | ![Race pass dengan nomor BIB dan kode QR bertanda tangan](docs/screenshots/race-pass.png) | ![Scanner tanpa internet menandai BIB yang dipindai dua kali](docs/screenshots/scanner-duplicate.png) |
+
 | Fase | Isi | Status |
 | --- | --- | --- |
 | 1 | Skema, RLS, login, demo 1 klik, seeder event trail, sinkronisasi kuota ke Redis | Selesai |
