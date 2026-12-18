@@ -10,3 +10,8 @@ process.env.UPSTASH_REDIS_REST_TOKEN = "test";
 // A fresh signing key per run: nothing may depend on a particular key.
 process.env.QR_PRIVATE_KEY = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ format: "der", type: "pkcs8" }).toString("base64url");
 delete process.env.VERCEL;
+// Fake sandbox keys. Tests never call Midtrans; they sign notifications with the same key the handler checks.
+process.env.MIDTRANS_SERVER_KEY = "SB-Mid-server-test-key";
+process.env.MIDTRANS_SIGNATURE_KEY = "test-signature-secret";
+process.env.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY = "SB-Mid-client-test-key";
+process.env.MIDTRANS_IS_PRODUCTION = "false";

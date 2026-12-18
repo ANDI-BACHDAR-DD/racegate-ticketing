@@ -32,7 +32,8 @@ async function limitPerIp(ip: string) {
   const { client } = scripts();
   const key = `ratelimit:lock:${createHash("sha256").update(ip).digest("base64url").slice(0, 22)}:${Math.floor(Date.now() / 60_000)}`;
   const [hits] = await client.pipeline().incr(key).expire(key, 70).exec<[number, number]>();
-  if (hits > 120) throw new AppError(429, "RATE_LIMITED", "Terlalu banyak percobaan dari jaringan ini. Tunggu satu menit.");
+  // Room for a few runs of the 50-bot simulator per minute from one browser, and little more.
+  if (hits > 300) throw new AppError(429, "RATE_LIMITED", "Terlalu banyak percobaan dari jaringan ini. Tunggu satu menit.");
 }
 
 export type Lock = { registrationId: string; ticketCode: string; expiresAt: string; amountIdr: number; earlyBird: boolean; placesLeft: number };
@@ -97,7 +98,7 @@ type Ending = "EXPIRED" | "CANCELLED";
  * F-07: ends an unpaid hold and gives its place back. Safe to call any number of times, from QStash, the sweep or the
  * runner's cancel button: only the first call that finds the registration still pending changes anything.
  */
-export async function releaseHold(registrationId: string, ending: Ending, now = new Date()): Promise<{ released: boolean; reason?: "NOT_PENDING" | "NOT_EXPIRED" | "NOT_FOUND" }> {
+export async function releaseHold(registrationId: string, ending: Ending, now = new Date(), { early = false } = {}): Promise<{ released: boolean; reason?: "NOT_PENDING" | "NOT_EXPIRED" | "NOT_FOUND" }> {
   const outcome = await asServer(async (tx) => {
     // Locked on its own: Drizzle writes FOR UPDATE OF with the schema name, which PostgreSQL does not accept.
     const [locked] = await tx.select({ id: registrations.id }).from(registrations).where(eq(registrations.id, registrationId)).for("update");
@@ -106,7 +107,8 @@ export async function releaseHold(registrationId: string, ending: Ending, now = 
       .leftJoin(promoCodes, eq(promoCodes.id, registrations.promoCodeId)).where(eq(registrations.id, registrationId));
     if (!row) return { released: false as const, reason: "NOT_FOUND" as const };
     if (row.r.status !== "PENDING_PAYMENT") return { released: false as const, reason: "NOT_PENDING" as const };
-    if (ending === "EXPIRED" && row.r.expiresAt > now) return { released: false as const, reason: "NOT_EXPIRED" as const };
+    // Early only when Midtrans itself closed the payment window, which it does a minute before the hold ends.
+    if (ending === "EXPIRED" && !early && row.r.expiresAt > now) return { released: false as const, reason: "NOT_EXPIRED" as const };
     await tx.update(registrations).set({ status: ending }).where(eq(registrations.id, registrationId));
     if (row.r.promoCodeId) await tx.update(promoCodes).set({ usedCount: sql`${promoCodes.usedCount} - 1` }).where(eq(promoCodes.id, row.r.promoCodeId));
     return { released: true as const, categoryId: row.r.categoryId, promoKey: row.code ? keys.promo(row.r.eventId, row.code) : "" };

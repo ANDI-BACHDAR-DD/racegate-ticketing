@@ -5,6 +5,7 @@ import { z } from "zod";
 import { CheckoutPanel } from "@/components/checkout-panel";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
+import { midtransConfig } from "@/lib/midtrans";
 import { getCheckout } from "@/lib/registration";
 import { formatRupiah } from "@/lib/utils";
 
@@ -31,7 +32,7 @@ export default async function CheckoutPage({ params }: PageProps<"/events/[slug]
         </div>
         {r.status === "PENDING_PAYMENT" ? (
           <CheckoutPanel
-            registrationId={r.id} slug={event.slug} expiresAt={r.expiresAt.toISOString()} serverNow={new Date().toISOString()} requiresQualifier={category.requiresQualifier}
+            registrationId={r.id} slug={event.slug} amountIdr={r.amountPaidIdr} demo={event.isDemo} onlinePayment={midtransConfig() !== null} expiresAt={r.expiresAt.toISOString()} serverNow={new Date().toISOString()} requiresQualifier={category.requiresQualifier}
             saved={r.runnerName ? { runnerName: r.runnerName, runnerEmail: r.runnerEmail ?? "", runnerPhone: r.runnerPhone ?? "", emergencyContactName: r.emergencyContactName ?? "", emergencyContactPhone: r.emergencyContactPhone ?? "", bloodType: (r.bloodType ?? "O+") as "O+", jerseySize: (r.jerseySize ?? "M") as "M", qualifierUrl: r.qualifierUrl } : null}
           />
         ) : (
@@ -40,6 +41,7 @@ export default async function CheckoutPage({ params }: PageProps<"/events/[slug]
               <>
                 <h2 className="font-bib text-3xl font-bold">Pendaftaran terkonfirmasi</h2>
                 <p className="text-lg">Nomor BIB <span className="font-bib text-3xl font-bold">{r.bibNumber}</span> atas nama {r.runnerName}.</p>
+                <p className="text-muted">Simpan kode tiket <span className="font-mono font-semibold text-ink">{r.ticketCode}</span>. Tunjukkan saat mengambil race pack.</p>
               </>
             ) : (
               <>

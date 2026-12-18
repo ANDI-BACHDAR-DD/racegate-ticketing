@@ -100,3 +100,39 @@ Dengan 3 slot dan 500 permintaan, 497 pasti kalah. Kalau semuanya membuka transa
 
 `SET` menimpa counter dengan angka hasil hitungan yang mungkin sudah basi, sehingga slot yang baru dikunci bisa dijual dua kali. Skrip adjust menambahkan selisihnya saja (+10) secara atomik, jadi kunci yang terjadi di saat yang sama tetap terhitung. Kalau kuota dikurangi dan hasilnya di bawah nol, skrip menolak dan transaksi database ikut dibatalkan.
 </details>
+
+## 12. Bagaimana nomor BIB dijamin berurutan dan tidak pernah dobel, padahal banyak pelari membayar bersamaan?
+
+**Petunjuk:** apa yang dikembalikan `update ... set confirmed_count = confirmed_count + 1 ... returning confirmed_count`? Apa yang terjadi pada transaksi kedua yang mengubah baris yang sama?
+
+<details><summary>Jawaban</summary>
+
+`UPDATE` mengunci baris kategori sampai transaksinya selesai. Transaksi kedua menunggu, lalu membaca nilai yang sudah dinaikkan transaksi pertama. Nilai yang dikembalikan `RETURNING` adalah nomor urut milik transaksi itu sendiri: 58, lalu 59, lalu 60. Tidak perlu `SELECT max(bib)`, yang justru bisa dibaca dua transaksi sekaligus. Tesnya membayar tiga pelari di saat yang sama dan mendapat `10K-0001`, `10K-0002`, `10K-0003`. Check constraint `confirmed_count <= total_quota` menolak pelari ke-61.
+</details>
+
+## 13. Kenapa Redis diubah sebelum database commit, bukan sesudahnya?
+
+**Petunjuk:** bandingkan dua kemungkinan gagal. Mana yang lebih mahal: satu slot tidak terjual, atau satu slot terjual dua kali?
+
+<details><summary>Jawaban</summary>
+
+Kalau database commit duluan lalu Redis gagal di-"consume", hold itu tetap ada di sorted set. Setelah kedaluwarsa, skrip lock mengembalikan slotnya, padahal pelarinya sudah terkonfirmasi. Akibatnya slot itu bisa dijual lagi. Kalau Redis diubah duluan lalu commit gagal, slotnya hilang dari Redis tanpa ada pelari, jadi satu slot tidak terjual. Kegagalan kedua jauh lebih murah, jadi urutannya dipilih ke arah itu.
+</details>
+
+## 14. Pelari membayar 30 detik setelah 10 menitnya habis. Apa yang terjadi?
+
+**Petunjuk:** apakah slotnya masih di sorted set? Apakah kategorinya masih punya slot kosong?
+
+<details><summary>Jawaban</summary>
+
+Saat waktunya habis, slotnya sudah dikembalikan ke publik. Webhook mencoba "consume" dan mendapat 0, lalu mencoba mengambil slot kosong lewat skrip take. Kalau masih ada slot, pelari tetap dikonfirmasi, karena uangnya sudah masuk. Kalau sudah habis, pelari tidak dikonfirmasi dan log mencatat `payment.paid_after_slot_lost` untuk refund. Snap juga ditutup satu menit sebelum hold habis, jadi kasus ini jarang terjadi.
+</details>
+
+## 15. Kenapa webhook menjawab 200 untuk notifikasi yang `order_id`-nya tidak dikenal?
+
+**Petunjuk:** apa yang dilakukan Midtrans kalau tidak mendapat 2xx? Dari mana notifikasi dengan order id asing bisa datang?
+
+<details><summary>Jawaban</summary>
+
+Midtrans mengulang notifikasi sampai mendapat jawaban 2xx. Tombol "Test notification URL" di dashboard Midtrans mengirim order id buatan yang tidak ada di database kita. Kalau dijawab 404, Midtrans terus mengulang. Notifikasi itu tetap harus lolos pemeriksaan tanda tangan, jadi menjawab 200 tidak membuka celah. Sebaliknya, tanda tangan salah dijawab 401 dan nominal yang berbeda dijawab 400.
+</details>

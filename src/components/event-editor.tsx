@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink, Trash2 } from "lucide-react";
+import { ExternalLink, Swords, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
@@ -63,6 +63,7 @@ export function StatusPanel({ data }: { data: EditorData }) {
         {error && <p role="alert" className="mt-1.5 text-sm font-medium text-fail">{error}</p>}
       </div>
       <div className="flex flex-wrap gap-2">
+        {event.status === "PUBLISHED" && <Button asChild size="sm"><Link href={`/dashboard/events/${event.id}/simulator`}><Swords aria-hidden />Simulator war tiket</Link></Button>}
         {event.status !== "DRAFT" && <Button asChild variant="outline" size="sm"><Link href={`/events/${event.slug}`} target="_blank"><ExternalLink aria-hidden />Halaman publik</Link></Button>}
         {event.status === "DRAFT" && <Button size="sm" disabled={pending} onClick={() => change("PUBLISHED")}>Buka pendaftaran</Button>}
         {event.status === "PUBLISHED" && <Confirm trigger={<Button size="sm" variant="outline" disabled={pending}>Tutup pendaftaran</Button>} title="Tutup pendaftaran?" description="Counter slot dihapus dari Redis, jadi tidak ada lagi yang bisa mengunci slot. Pendaftar yang sudah membayar tidak terpengaruh." action="Tutup" onConfirm={() => change("CLOSED")} />}

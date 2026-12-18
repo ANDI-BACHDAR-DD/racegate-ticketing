@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { api, ApiError } from "@/lib/api-client";
+import type { Payment } from "@/lib/payments";
+import { loadSnap } from "@/lib/snap-client";
 import type { RunnerInput } from "@/lib/registration";
 import { cn } from "@/lib/utils";
 import { Button } from "./ui/button";
@@ -29,8 +31,9 @@ function useCountdown(expiresAt: string, serverNow: string) {
   return left;
 }
 
-export function CheckoutPanel({ registrationId, slug, expiresAt, serverNow, requiresQualifier, saved }: {
+export function CheckoutPanel({ registrationId, slug, expiresAt, serverNow, requiresQualifier, saved, amountIdr, demo, onlinePayment }: {
   registrationId: string; slug: string; expiresAt: string; serverNow: string; requiresQualifier: boolean; saved: Saved | null;
+  amountIdr: number; demo: boolean; onlinePayment: boolean;
 }) {
   const router = useRouter();
   const left = useCountdown(expiresAt, serverNow);
@@ -56,6 +59,45 @@ export function CheckoutPanel({ registrationId, slug, expiresAt, serverNow, requ
       if (e.code === "HOLD_ENDED") router.refresh();
     }
   });
+  const [paying, setPaying] = useState<"idle" | "waiting">("idle");
+  const [payError, setPayError] = useState<string>();
+
+  // While Midtrans confirms, ask our server every 2 seconds whether the webhook has arrived.
+  useEffect(() => {
+    if (paying !== "waiting") return;
+    const timer = setInterval(async () => {
+      const status = await api<{ status: string }>(`/api/registrations/${registrationId}`).catch(() => null);
+      if (status && status.status !== "PENDING_PAYMENT") router.refresh();
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [paying, registrationId, router]);
+
+  const pay = () => start(async () => {
+    setPayError(undefined);
+    try {
+      const payment = await api<Payment>(`/api/registrations/${registrationId}/pay`, { method: "POST" });
+      if (payment.free) return router.refresh();
+      await loadSnap(payment.scriptUrl, payment.clientKey);
+      window.snap?.pay(payment.token, {
+        onSuccess: () => setPaying("waiting"),
+        onPending: () => setPaying("waiting"),
+        onError: () => setPayError("Pembayaran gagal. Coba lagi atau pilih metode lain."),
+      });
+    } catch (error) {
+      setPayError(error instanceof ApiError ? error.message : "Pembayaran belum bisa dibuka. Coba lagi.");
+      if (error instanceof ApiError && error.code === "HOLD_ENDED") router.refresh();
+    }
+  });
+  const simulate = () => start(async () => {
+    setPayError(undefined);
+    try {
+      await api(`/api/registrations/${registrationId}/simulate`, { method: "POST" });
+      router.refresh();
+    } catch (error) {
+      setPayError(error instanceof ApiError ? error.message : "Simulasi pembayaran gagal. Coba lagi.");
+    }
+  });
+
   const cancel = () => start(async () => {
     await api(`/api/registrations/${registrationId}/cancel`, { method: "POST" }).catch(() => undefined);
     router.refresh();
@@ -98,9 +140,30 @@ export function CheckoutPanel({ registrationId, slug, expiresAt, serverNow, requ
           <p className={cn("font-bib text-7xl leading-none font-bold num", left < 120_000 && "text-ribbon")}>{String(minutes).padStart(2, "0")}:{String(seconds).padStart(2, "0")}</p>
           <p className="mt-2 text-sm text-muted">Lewat dari itu, slot kembali ke publik.</p>
         </div>
-        <div className="rounded-lg border bg-paper p-5 text-sm">
+        <div className="space-y-3 rounded-lg border bg-paper p-5 text-sm">
           <p className="font-semibold">Pembayaran</p>
-          <p className="mt-1 text-muted">Simpan data pelari dulu. Pembayaran lewat Midtrans dibuka di halaman ini setelah datanya lengkap.</p>
+          {!done ? (
+            <p className="text-muted">Simpan data pelari dulu. Tombol bayar muncul setelah datanya lengkap.</p>
+          ) : paying === "waiting" ? (
+            <p role="status" className="flex items-center gap-2 text-muted"><LoaderCircle className="size-4 animate-spin" aria-hidden />Menunggu konfirmasi dari Midtrans</p>
+          ) : (
+            <>
+              {amountIdr === 0 ? (
+                <Button className="w-full" disabled={pending || expired} onClick={pay}>Konfirmasi pendaftaran gratis</Button>
+              ) : onlinePayment ? (
+                <Button className="w-full" disabled={pending || expired} onClick={pay}>Bayar dengan QRIS atau VA</Button>
+              ) : (
+                <p className="text-muted">Pembayaran online belum diaktifkan di server ini.</p>
+              )}
+              {demo && amountIdr > 0 && onlinePayment && (
+                <>
+                  <Button variant="outline" className="w-full" disabled={pending || expired} onClick={simulate}>Simulasikan pembayaran lunas</Button>
+                  <p className="text-xs text-muted">Khusus event demo: mengirim notifikasi settlement bertanda tangan SHA-512 ke webhook yang sama dengan Midtrans.</p>
+                </>
+              )}
+            </>
+          )}
+          {payError && <p role="alert" className="font-medium text-fail">{payError}</p>}
         </div>
         <Confirm
           trigger={<Button variant="ghost" className="w-full" disabled={pending}>Batalkan dan lepas slot</Button>}

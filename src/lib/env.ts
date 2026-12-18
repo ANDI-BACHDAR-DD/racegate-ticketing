@@ -18,6 +18,13 @@ const schema = z.object({
   QSTASH_URL: optional,
   QSTASH_CURRENT_SIGNING_KEY: optional,
   QSTASH_NEXT_SIGNING_KEY: optional,
+  // Midtrans sandbox. Without the server key, places can be locked but not paid online.
+  MIDTRANS_SERVER_KEY: optional,
+  // Since 28 October 2026 Midtrans signs notifications with a separate Signature Secret Key. Older accounts can leave
+  // it empty: their Signature Secret Key has the same value as the Server Key.
+  MIDTRANS_SIGNATURE_KEY: optional,
+  NEXT_PUBLIC_MIDTRANS_CLIENT_KEY: optional,
+  MIDTRANS_IS_PRODUCTION: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
   // ES256 private key (PKCS#8 DER, base64url) that signs race passes. Scanners verify with the public half only.
   QR_PRIVATE_KEY: optional,
 });

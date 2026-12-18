@@ -54,6 +54,7 @@ function EventCard({ event, redisReady }: { event: OverviewEvent; redisReady: bo
           <span className={cn("inline-block rounded-full px-2.5 py-0.5 text-sm font-semibold", status.className)}>{status.text}</span>
           <h2 id={`event-${event.id}`} className="mt-2 font-bib text-3xl font-bold"><Link href={`/dashboard/events/${event.id}`} className="underline-offset-4 hover:underline">{event.title}</Link></h2>
           <p className="text-muted"><time dateTime={event.eventDate.toISOString()}>{formatDate(event.eventDate)}</time> · {event.location}</p>
+          {event.status === "PUBLISHED" && <p className="mt-2 flex flex-wrap gap-x-4 text-sm font-semibold"><Link href={`/dashboard/events/${event.id}/simulator`} className="text-ribbon underline-offset-4 hover:underline">Simulator war tiket</Link><Link href={`/events/${event.slug}`} className="underline-offset-4 hover:underline">Halaman publik</Link></p>}
         </div>
         <p className="sm:text-right"><span className="font-bib text-4xl font-bold num">{formatNumber(confirmed)}</span><span className="text-muted num"> / {formatNumber(quota)}</span><br /><span className="text-sm text-muted">pelari terkonfirmasi</span></p>
       </div>

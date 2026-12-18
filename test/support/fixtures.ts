@@ -21,7 +21,7 @@ export async function race(quota = 10, status: "DRAFT" | "PUBLISHED" | "CLOSED" 
   const organizer = await signUp();
   const slug = `uji-${randomUUID().slice(0, 8)}`;
   const [event] = await asServer((tx) => tx.insert(events).values({ organizerId: organizer.id, title: "Lomba Uji", slug, location: "Kaliurang", eventDate: new Date(Date.now() + 30 * 86_400_000), status }).returning());
-  const [category] = await asServer((tx) => tx.insert(categories).values({ eventId: event!.id, name: "10K Uji", bibPrefix: "10K", distanceKm: 10, cutOffHours: 3, totalQuota: quota, earlyBirdQuota: 2, earlyBirdPriceIdr: 200_000, regularPriceIdr: 250_000, ...extra }).returning());
+  const [category] = await asServer((tx) => tx.insert(categories).values({ eventId: event!.id, name: "10K Uji", bibPrefix: "10K", distanceKm: 10, cutOffHours: 3, totalQuota: quota, earlyBirdQuota: Math.min(2, quota), earlyBirdPriceIdr: 200_000, regularPriceIdr: 250_000, ...extra }).returning());
   return { organizer, event: event!, category: category! };
 }
 

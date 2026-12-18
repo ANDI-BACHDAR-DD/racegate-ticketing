@@ -68,6 +68,15 @@ redis.call('SET', KEYS[1], nextValue)
 return {1, nextValue}
 `;
 
+// Takes one place for a payment whose hold was already given back (it expired, then the money arrived anyway).
+// Returns 1 when a place was free, 0 when the category is full or no longer on sale.
+const TAKE = `
+local available = redis.call('GET', KEYS[1])
+if not available or tonumber(available) < 1 then return 0 end
+redis.call('DECR', KEYS[1])
+return 1
+`;
+
 export const keys = {
   available: (categoryId: string) => `category:${categoryId}:available`,
   holds: (categoryId: string) => `category:${categoryId}:holds`,
@@ -83,6 +92,7 @@ export function slotScripts(client: Redis) {
   const lock = client.createScript<[number, number]>(LOCK);
   const release = client.createScript<number>(RELEASE);
   const adjust = client.createScript<[number, number]>(ADJUST);
+  const take = client.createScript<number>(TAKE);
   return {
     lock: (a: { categoryId: string; registrationId: string; promoKey: string; now: number; holdMs: number }) =>
       lock.exec([keys.available(a.categoryId), keys.holds(a.categoryId), keys.hold(a.registrationId)],
@@ -90,5 +100,6 @@ export function slotScripts(client: Redis) {
     release: (a: { categoryId: string; registrationId: string; promoKey: string; mode: "release" | "consume" }) =>
       release.exec([keys.available(a.categoryId), keys.holds(a.categoryId), keys.hold(a.registrationId)], [keys.member(a.registrationId, a.promoKey), a.mode]),
     adjust: (key: string, delta: number) => adjust.exec([key], [String(delta)]),
+    take: (categoryId: string) => take.exec([keys.available(categoryId)], []),
   };
 }
