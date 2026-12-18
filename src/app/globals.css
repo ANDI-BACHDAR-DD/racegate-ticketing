@@ -1,0 +1,40 @@
+@import "tailwindcss";
+@import "@fontsource-variable/public-sans/wght.css";
+@import "@fontsource/barlow-condensed/600.css";
+@import "@fontsource/barlow-condensed/700.css";
+
+@theme {
+  --font-sans: "Public Sans Variable", system-ui, sans-serif;
+  /* Condensed numerals, like the number printed on a race bib. */
+  --font-bib: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --color-ink: #16202b;
+  --color-muted: #5a6676;
+  --color-line: #d6dce3;
+  --color-fog: #eef1f4;
+  --color-paper: #ffffff;
+  /* The pink flagging tape that marks a trail course. */
+  --color-ribbon: #c81e5b;
+  --color-ribbon-dark: #a01548;
+  --color-ribbon-soft: #fbe3ec;
+  --color-pass: #23683f;
+  --color-pass-soft: #dcefe3;
+  --color-wait: #94570a;
+  --color-wait-soft: #fbefd5;
+  --color-fail: #b42318;
+  --color-fail-soft: #fde8e6;
+}
+
+@layer base {
+  * { border-color: var(--color-line); }
+  html { color-scheme: only light; }
+  body { background: var(--color-fog); color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { text-wrap: balance; }
+  p, li, dd { text-wrap: pretty; }
+  time, table, .num { font-variant-numeric: tabular-nums; }
+  button:not(:disabled), [role="button"], summary, select { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--color-ink); outline-offset: 2px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; transition-delay: 0s !important; }
+}

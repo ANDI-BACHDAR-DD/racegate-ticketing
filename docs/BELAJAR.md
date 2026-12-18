@@ -1,0 +1,66 @@
+# Catatan belajar RaceGate
+
+Pertanyaan yang mungkin muncul saat wawancara, dengan petunjuk dulu dan jawabannya di bawah. Coba jawab sendiri sebelum membuka jawabannya.
+
+## 1. Kenapa `SELECT stock` lalu `UPDATE stock = stock - 1` bisa menjual tiket melebihi kuota?
+
+**Petunjuk:** dua permintaan datang hampir bersamaan saat stok tinggal 1. Apa yang dibaca masing-masing di langkah pertama?
+
+<details><summary>Jawaban</summary>
+
+Keduanya membaca stok 1, keduanya lolos pengecekan, lalu keduanya mengurangi stok. Hasilnya dua tiket terjual untuk satu slot. Ini race condition, karena pengecekan dan pengurangan adalah dua langkah terpisah dan permintaan lain bisa menyelip di antaranya. Solusinya membuat cek dan kurangi menjadi satu operasi yang tidak bisa diselipi: skrip Lua di Redis, atau `UPDATE ... SET stock = stock - 1 WHERE stock > 0` yang dicek jumlah barisnya.
+</details>
+
+## 2. Kalau Redis sudah atomik, kenapa database masih punya `check (confirmed_count <= total_quota)`?
+
+**Petunjuk:** bayangkan counter Redis terhapus, atau sinkronisasi menulis angka yang salah. Siapa yang menolak pelari ke-61?
+
+<details><summary>Jawaban</summary>
+
+Redis adalah gerbang cepat, PostgreSQL adalah catatan resmi. Counter Redis bisa salah karena bug, data hilang, atau sinkronisasi di waktu yang salah. Check constraint di database adalah pertahanan terakhir: transaksi yang menaikkan `confirmed_count` melewati kuota akan gagal, apa pun kata Redis. Ini prinsip defense in depth.
+</details>
+
+## 3. Kenapa sinkronisasi kuota ke Redis tidak boleh dijalankan saat war tiket berlangsung?
+
+**Petunjuk:** `syncQuotas` membaca angka dari database, lalu menulisnya ke Redis dengan `SET`. Apa yang terjadi kalau di antara baca dan tulis itu ada 5 pelari yang berhasil mengunci slot?
+
+<details><summary>Jawaban</summary>
+
+`SET` menimpa counter dengan angka lama, jadi 5 slot yang baru saja dikunci kembali tersedia. Pelari lain bisa mengambilnya, dan saat semua membayar, check constraint di database menolak sebagian. Karena itu sinkronisasi hanya dipakai saat kategori dibuat, kuotanya diubah, atau demo di-reset. Selama penjualan, counter hanya diubah oleh skrip kunci (DECR) dan worker pelepas hold (INCR).
+</details>
+
+## 4. Kenapa race pass ditandatangani ES256, bukan HMAC-SHA256?
+
+**Petunjuk:** scanner panitia harus bisa memeriksa pass tanpa internet, jadi kunci verifikasinya disimpan di HP panitia. Dengan HMAC, kunci apa yang tersimpan di HP itu?
+
+<details><summary>Jawaban</summary>
+
+HMAC memakai satu secret yang sama untuk membuat dan memeriksa tanda tangan. Kalau secret itu ada di HP panitia dan HP-nya hilang atau disalin, siapa pun bisa membuat pass palsu yang lolos scanner. ES256 memakai pasangan kunci: kunci privat hanya ada di server untuk menandatangani, kunci publik dibagikan ke scanner untuk memeriksa. Kunci publik tidak bisa dipakai membuat tanda tangan.
+</details>
+
+## 5. Kenapa kunci unik `webhook_events` memasukkan status transaksi?
+
+**Petunjuk:** satu pembayaran QRIS di Midtrans menghasilkan notifikasi `pending` lalu `settlement`. Apa `transaction_id` keduanya?
+
+<details><summary>Jawaban</summary>
+
+`transaction_id` keduanya sama. Kalau kunci uniknya hanya `transaction_id`, notifikasi `pending` tersimpan duluan dan `settlement` dianggap duplikat, sehingga pembayaran yang sudah lunas tidak pernah dikonfirmasi. Dengan kunci (transaksi, status), notifikasi yang benar-benar berulang tetap ditolak, tetapi perubahan status tetap diproses.
+</details>
+
+## 6. Kenapa server tidak memakai service role key Supabase?
+
+**Petunjuk:** apa yang dilewati service role key? Dan proyek Supabase ini dipakai aplikasi apa saja?
+
+<details><summary>Jawaban</summary>
+
+Service role key melewati semua RLS di seluruh proyek. Proyek ini juga dipakai Rutekita dan FlowForge, jadi kebocoran satu key membuka data ketiga aplikasi. RaceGate memakai role PostgreSQL sendiri (`racegate_app`) yang hanya punya hak di skema `racegate`, dan berpindah ke `racegate_member` untuk penyelenggara supaya RLS berlaku.
+</details>
+
+## 7. Kenapa id event demo selalu sama setiap reset?
+
+**Petunjuk:** apa saja yang menyimpan id kategori di luar database? Lihat nama key di Redis dan alamat halaman simulator.
+
+<details><summary>Jawaban</summary>
+
+Counter Redis memakai key `category:{id}:available`, dan halaman seperti simulator atau scanner memakai id event di URL. Kalau id berubah setiap reset, key Redis lama menumpuk dan tautan demo di README rusak. Dengan id tetap, reset cukup menimpa key yang sama dan semua tautan tetap jalan.
+</details>
