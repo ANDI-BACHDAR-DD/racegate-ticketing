@@ -6,6 +6,7 @@ import { CheckoutPanel } from "@/components/checkout-panel";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { midtransConfig } from "@/lib/midtrans";
+import { awaitingPayment } from "@/lib/payments";
 import { getCheckout } from "@/lib/registration";
 import { formatRupiah } from "@/lib/utils";
 
@@ -17,6 +18,8 @@ export default async function CheckoutPage({ params }: PageProps<"/events/[slug]
   const checkout = z.uuid().safeParse(holdId).success ? await getCheckout(holdId) : null;
   if (!checkout || checkout.event.slug !== slug) notFound();
   const { r, category, event, promoCode } = checkout;
+  const midtrans = midtransConfig();
+  const waiting = r.status === "PENDING_PAYMENT" && (await awaitingPayment(r.ticketCode));
 
   return (
     <>
@@ -32,7 +35,7 @@ export default async function CheckoutPage({ params }: PageProps<"/events/[slug]
         </div>
         {r.status === "PENDING_PAYMENT" ? (
           <CheckoutPanel
-            registrationId={r.id} slug={event.slug} amountIdr={r.amountPaidIdr} demo={event.isDemo} onlinePayment={midtransConfig() !== null} expiresAt={r.expiresAt.toISOString()} serverNow={new Date().toISOString()} requiresQualifier={category.requiresQualifier}
+            registrationId={r.id} slug={event.slug} amountIdr={r.amountPaidIdr} demo={event.isDemo} onlinePayment={midtrans !== null} sandbox={midtrans?.production === false} awaitingPayment={waiting} expiresAt={r.expiresAt.toISOString()} serverNow={new Date().toISOString()} requiresQualifier={category.requiresQualifier}
             saved={r.runnerName ? { runnerName: r.runnerName, runnerEmail: r.runnerEmail ?? "", runnerPhone: r.runnerPhone ?? "", emergencyContactName: r.emergencyContactName ?? "", emergencyContactPhone: r.emergencyContactPhone ?? "", bloodType: (r.bloodType ?? "O+") as "O+", jerseySize: (r.jerseySize ?? "M") as "M", qualifierUrl: r.qualifierUrl } : null}
           />
         ) : (

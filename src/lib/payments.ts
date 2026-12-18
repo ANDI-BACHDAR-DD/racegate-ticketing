@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { asServer, pgCode, type Tx } from "./db/client";
 import { categories, events, promoCodes, registrations, webhookEvents } from "./db/schema";
@@ -224,6 +224,16 @@ export async function simulateSettlement(registrationId: string): Promise<Webhoo
   const transactionId = `SIM-${randomUUID()}`;
   await handleNotification(body("pending", transactionId));
   return handleNotification(body("settlement", transactionId));
+}
+
+/**
+ * Whether Midtrans already reported a payment that is not settled yet, such as a VA number waiting for the transfer.
+ * The checkout then keeps showing "waiting" after a reload instead of offering a second payment.
+ */
+export async function awaitingPayment(ticketCode: string): Promise<boolean> {
+  const rows = await asServer((tx) => tx.select({ id: webhookEvents.id }).from(webhookEvents)
+    .where(and(eq(webhookEvents.orderId, ticketCode), eq(webhookEvents.transactionStatus, "pending"))).limit(1));
+  return rows.length > 0;
 }
 
 /** What the checkout polls while Midtrans finishes. */

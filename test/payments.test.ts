@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { asServer } from "@/lib/db/client";
 import { categories, events, promoCodes, registrations } from "@/lib/db/schema";
 import { signatureFor } from "@/lib/midtrans";
-import { handleNotification, simulateSettlement, startPayment } from "@/lib/payments";
+import { awaitingPayment, handleNotification, simulateSettlement, startPayment } from "@/lib/payments";
 import { syncEvents } from "@/lib/quota";
 import { passPublicKey } from "@/lib/race-pass";
 import { lockSlot, releaseHold, saveRunnerDetails, sweepExpired } from "@/lib/registration";
@@ -44,6 +44,15 @@ const reg = async (id: string) => (await asServer((tx) => tx.select().from(regis
 const confirmedCount = async (id: string) => (await asServer((tx) => tx.select().from(categories).where(eq(categories.id, id))))[0]!.confirmedCount;
 
 describe("Midtrans webhook", () => {
+  it("remembers a pending VA or QRIS payment, so the checkout keeps waiting after a reload", async () => {
+    const r = await openRace(5);
+    const lock = await held(r);
+    expect(await awaitingPayment(lock.ticketCode)).toBe(false);
+    await handleNotification(notify(lock, "pending"));
+    expect(await awaitingPayment(lock.ticketCode)).toBe(true);
+    expect((await reg(lock.registrationId)).status).toBe("PENDING_PAYMENT");
+  });
+
   it("confirms a paid hold with the next BIB and a race pass the scanner accepts, keeping the place taken", async () => {
     const r = await openRace(5);
     const lock = await held(r);

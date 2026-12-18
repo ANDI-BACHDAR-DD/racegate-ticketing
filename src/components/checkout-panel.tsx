@@ -31,9 +31,9 @@ function useCountdown(expiresAt: string, serverNow: string) {
   return left;
 }
 
-export function CheckoutPanel({ registrationId, slug, expiresAt, serverNow, requiresQualifier, saved, amountIdr, demo, onlinePayment }: {
+export function CheckoutPanel({ registrationId, slug, expiresAt, serverNow, requiresQualifier, saved, amountIdr, demo, onlinePayment, sandbox, awaitingPayment }: {
   registrationId: string; slug: string; expiresAt: string; serverNow: string; requiresQualifier: boolean; saved: Saved | null;
-  amountIdr: number; demo: boolean; onlinePayment: boolean;
+  amountIdr: number; demo: boolean; onlinePayment: boolean; sandbox: boolean; awaitingPayment: boolean;
 }) {
   const router = useRouter();
   const left = useCountdown(expiresAt, serverNow);
@@ -59,7 +59,8 @@ export function CheckoutPanel({ registrationId, slug, expiresAt, serverNow, requ
       if (e.code === "HOLD_ENDED") router.refresh();
     }
   });
-  const [paying, setPaying] = useState<"idle" | "waiting">("idle");
+  // "waiting": Midtrans has the transaction (a VA number or QRIS code) but the money has not arrived yet.
+  const [paying, setPaying] = useState<"idle" | "waiting">(awaitingPayment ? "waiting" : "idle");
   const [payError, setPayError] = useState<string>();
 
   // While Midtrans confirms, ask our server every 2 seconds whether the webhook has arrived.
@@ -144,11 +145,15 @@ export function CheckoutPanel({ registrationId, slug, expiresAt, serverNow, requ
           <p className="font-semibold">Pembayaran</p>
           {!done ? (
             <p className="text-muted">Simpan data pelari dulu. Tombol bayar muncul setelah datanya lengkap.</p>
-          ) : paying === "waiting" ? (
-            <p role="status" className="flex items-center gap-2 text-muted"><LoaderCircle className="size-4 animate-spin" aria-hidden />Menunggu konfirmasi dari Midtrans</p>
           ) : (
             <>
-              {amountIdr === 0 ? (
+              {paying === "waiting" ? (
+                <>
+                  <p role="status" className="flex items-start gap-2 text-muted"><LoaderCircle className="mt-0.5 size-4 shrink-0 animate-spin" aria-hidden />Menunggu pembayaran. Selesaikan sesuai instruksi Midtrans (nomor VA atau QRIS); halaman ini berubah sendiri begitu lunas.</p>
+                  <Button variant="outline" className="w-full" disabled={pending || expired} onClick={pay}>Lihat lagi instruksi pembayaran</Button>
+                  {sandbox && <p className="text-xs text-muted">Mode sandbox: uang sungguhan tidak dipakai. Bayar nomor VA atau QRIS-nya di <a href="https://simulator.sandbox.midtrans.com" target="_blank" rel="noreferrer" className="font-medium text-ink underline underline-offset-2">simulator Midtrans</a>.</p>}
+                </>
+              ) : amountIdr === 0 ? (
                 <Button className="w-full" disabled={pending || expired} onClick={pay}>Konfirmasi pendaftaran gratis</Button>
               ) : onlinePayment ? (
                 <Button className="w-full" disabled={pending || expired} onClick={pay}>Bayar dengan QRIS atau VA</Button>
