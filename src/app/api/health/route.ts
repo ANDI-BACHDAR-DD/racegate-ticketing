@@ -1,11 +1,12 @@
 import { sql } from "drizzle-orm";
 import { asServer } from "@/lib/db/client";
 import { log } from "@/lib/log";
+import { qstashTokenShape } from "@/lib/qstash";
 import { redis } from "@/lib/redis";
 
 export const dynamic = "force-dynamic";
 
-/** For uptime checks after a deploy: can the server reach PostgreSQL and Redis? Reveals nothing else. */
+/** For checks after a deploy: can the server reach PostgreSQL and Redis, and is the QStash token well formed? No secrets. */
 export async function GET() {
   const checks = { database: false, redis: false };
   try {
@@ -19,5 +20,5 @@ export async function GET() {
   } catch (error) {
     log("error", "health.redis_failed", { error });
   }
-  return Response.json(checks, { status: checks.database ? 200 : 503, headers: { "Cache-Control": "no-store" } });
+  return Response.json({ ...checks, qstashToken: qstashTokenShape() }, { status: checks.database ? 200 : 503, headers: { "Cache-Control": "no-store" } });
 }

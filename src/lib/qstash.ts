@@ -28,6 +28,21 @@ export async function scheduleRelease(registrationId: string, expiresAt: Date): 
   }
 }
 
+/**
+ * Whether QSTASH_TOKEN has the shape of a QStash token (base64 of {"UserID":…,"Password":…}), without revealing it.
+ * A token pasted with its variable name or a stray quote fails here, which explains a 401 from QStash at a glance.
+ */
+export function qstashTokenShape(): "missing" | "ok" | "malformed" {
+  const token = env().QSTASH_TOKEN;
+  if (!token) return "missing";
+  try {
+    const parsed = JSON.parse(Buffer.from(token, "base64").toString("utf8")) as Record<string, unknown>;
+    return typeof parsed.UserID === "string" && typeof parsed.Password === "string" ? "ok" : "malformed";
+  } catch {
+    return "malformed";
+  }
+}
+
 /** Only QStash, signing with our keys, may call the worker. */
 export async function verifyQStash(signature: string | null, body: string): Promise<boolean> {
   const { QSTASH_CURRENT_SIGNING_KEY: currentSigningKey, QSTASH_NEXT_SIGNING_KEY: nextSigningKey } = env();
