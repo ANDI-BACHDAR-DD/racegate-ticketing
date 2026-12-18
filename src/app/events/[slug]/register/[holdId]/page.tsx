@@ -41,7 +41,8 @@ export default async function CheckoutPage({ params }: PageProps<"/events/[slug]
               <>
                 <h2 className="font-bib text-3xl font-bold">Pendaftaran terkonfirmasi</h2>
                 <p className="text-lg">Nomor BIB <span className="font-bib text-3xl font-bold">{r.bibNumber}</span> atas nama {r.runnerName}.</p>
-                <p className="text-muted">Simpan kode tiket <span className="font-mono font-semibold text-ink">{r.ticketCode}</span>. Tunjukkan saat mengambil race pack.</p>
+                <p className="text-muted">Kode tiketmu <span className="font-mono font-semibold text-ink">{r.ticketCode}</span>. Race pass berisi kode QR yang dipindai panitia saat kamu mengambil race pack.</p>
+                <Button asChild><Link href={`/tickets/${r.ticketCode}`}>Buka race pass</Link></Button>
               </>
             ) : (
               <>

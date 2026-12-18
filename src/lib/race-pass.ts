@@ -2,9 +2,7 @@ import "server-only";
 import { createPrivateKey, createPublicKey, type KeyObject } from "node:crypto";
 import { calculateJwkThumbprint, exportJWK, SignJWT, type JWK } from "jose";
 import { env } from "./env";
-
-/** What a race pass QR code carries. Short claim names keep the code small enough to scan in poor light. */
-export type PassClaims = { regId: string; eventId: string; bib: string; name: string; cat: string };
+import type { PassClaims } from "./scanner/pass";
 
 let keys: { privateKey: KeyObject; publicJwk: JWK & { kid: string } } | undefined;
 

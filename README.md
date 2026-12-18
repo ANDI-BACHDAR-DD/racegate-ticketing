@@ -4,14 +4,14 @@ Pendaftaran lomba lari trail yang tahan war tiket. Saat ratusan pelari menekan *
 
 **Live:** https://racegate-ticketing.vercel.app
 
-**Status:** Fase 3 dari 4 selesai.
+**Status:** keempat fase selesai.
 
 | Fase | Isi | Status |
 | --- | --- | --- |
 | 1 | Skema, RLS, login, demo 1 klik, seeder event trail, sinkronisasi kuota ke Redis | Selesai |
 | 2 | Kelola event, kategori, dan promo; kunci slot atomik dengan Lua; pelepasan hold 10 menit lewat QStash; halaman event publik dan formulir pelari | Selesai |
 | 3 | Midtrans Snap, webhook idempoten, nomor BIB berurutan, simulator 50 bot vs 3 slot | Selesai |
-| 4 | Race pass QR, scanner offline dengan IndexedDB, deploy akhir | Berikutnya |
+| 4 | Race pass QR bertanda tangan, scanner race pack offline dengan IndexedDB dan service worker, sinkronisasi check-in | Selesai |
 
 ## Coba demo
 
@@ -29,7 +29,9 @@ Dashboard membandingkan sisa slot menurut PostgreSQL dengan counter di Redis. To
 
 **Simulator war tiket:** dari dashboard demo, buka **Simulator war tiket** di Rinjani Skyrun ([`/dashboard/events/5f0c6a2e-1b7d-4c3a-9e21-7a4d2b8c1001/simulator`](https://racegate-ticketing.vercel.app/dashboard/events/5f0c6a2e-1b7d-4c3a-9e21-7a4d2b8c1001/simulator)), lalu tekan **Jalankan 50 bot sekaligus**. Browser-mu mengirim 50 permintaan kunci ke endpoint yang sama dengan pelari. Hasilnya: 3 bot mendapat `200 LOCKED`, 47 mendapat `409 SOLD_OUT`, lengkap dengan waktu tiap permintaan. Setelah itu slot ketiga pemenang dikembalikan, jadi simulasi bisa diulang.
 
-**Bayar:** setelah data pelari disimpan, tekan **Bayar dengan QRIS atau VA** untuk membuka Snap sandbox Midtrans, atau **Simulasikan pembayaran lunas** di event demo. Halaman lalu menampilkan nomor BIB berikutnya, misalnya `100K-0058`.
+**Bayar:** setelah data pelari disimpan, tekan **Bayar dengan QRIS atau VA** untuk membuka Snap sandbox Midtrans, atau **Simulasikan pembayaran lunas** di event demo. Halaman lalu menampilkan nomor BIB berikutnya, misalnya `100K-0058`, dan tombol **Buka race pass**: halaman `/tickets/{kode tiket}` berisi BIB, data lomba, dan kode QR bertanda tangan, siap dicetak atau disimpan sebagai PDF.
+
+**Scanner race pack:** dari dashboard demo, buka **Scanner race pack** di Rinjani Skyrun, tekan **Unduh manifest offline**, lalu matikan internet (mode pesawat). Pindai race pass dengan kamera, atau cari pelari lewat BIB atau nama. Scanner tetap memeriksa tanda tangan QR, menolak pass palsu atau pass event lain, dan memberi tanda **Sudah check-in** untuk BIB yang dipindai dua kali. Begitu internet kembali, check-in terkirim sendiri ke server.
 
 **Sebagai penyelenggara:** klik nama event di dashboard untuk mengubah kategori, kuota, harga early bird, dan kode promo, atau membuka dan menutup pendaftaran. Event baru dibuat lewat **Buat event**.
 
@@ -40,7 +42,8 @@ Dashboard membandingkan sisa slot menurut PostgreSQL dengan counter di Redis. To
 | Web | Next.js 16 (App Router), React 19, TypeScript strict, Tailwind CSS 4, komponen Radix ala shadcn |
 | Database | PostgreSQL 17 di Supabase, row-level security, Drizzle ORM |
 | Kuota real-time | Upstash Redis (`@upstash/redis`), skrip Lua untuk penguncian atomik |
-| Race pass | JWT ES256 dengan `jose` |
+| Race pass | JWT ES256 dengan `jose`, kode QR `qrcode.react` |
+| Scanner offline | `html5-qrcode` untuk kamera, IndexedDB lewat `idb`, service worker untuk membuka halaman tanpa sinyal |
 | Login | Supabase Auth (email, Google opsional) |
 | Tes | Vitest terhadap PostgreSQL dan Redis sungguhan, GitHub Actions |
 | Hosting | Vercel (region Singapura) |
@@ -126,6 +129,44 @@ Webhook Midtrans bekerja dalam satu transaksi PostgreSQL:
 
 Kalau uang datang setelah hold habis, webhook mengambil slot yang masih kosong lewat skrip Lua. Kalau kategori sudah penuh, pelari tidak dikonfirmasi dan log mencatat `payment.paid_after_slot_lost` untuk refund manual. Redis selalu diubah sebelum database commit. Jadi kalau commit gagal, akibat terburuknya satu slot tidak terjual, bukan terjual dua kali.
 
+## Race pass dan scanner offline
+
+Race pass adalah JWT ES256 berisi `regId`, `eventId`, `bib`, `name`, `cat`, dan `iat`, ditandatangani server saat pembayaran dikonfirmasi. Scanner hanya memegang kunci publik, jadi bisa memeriksa pass tanpa internet tetapi tidak bisa membuatnya.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant S as Scanner (HP panitia)
+    participant I as IndexedDB
+    participant A as API RaceGate
+    participant P as PostgreSQL
+
+    Note over S,A: Masih ada sinyal
+    S->>A: GET /api/scanner/{eventId}/manifest
+    A->>P: Pelari CONFIRMED (RLS: hanya event milik penyelenggara)
+    A-->>S: Daftar pelari + kunci publik ES256
+    S->>I: Simpan manifest
+
+    Note over S,I: Basecamp tanpa sinyal
+    S->>S: Pindai QR, verifikasi tanda tangan ES256 di browser
+    alt Tanda tangan salah atau event lain
+        S-->>S: Tolak (merah)
+    else Sudah ada di IndexedDB atau manifest
+        S-->>S: ALREADY_CHECKED_IN (kuning) dengan jamnya
+    else Pertama kali
+        S->>I: Catat check-in, belum terkirim
+        S-->>S: Serahkan race pack (hijau)
+    end
+
+    Note over S,A: Sinyal kembali
+    S->>A: POST /api/scanner/sync (check-in yang belum terkirim)
+    A->>P: UPDATE checked_in_at kalau kosong atau lebih lambat
+    A-->>S: CHECKED_IN / ALREADY_CHECKED_IN (meja lain lebih dulu) / NOT_FOUND
+    S->>I: Tandai terkirim
+```
+
+Dua meja bisa memindai pelari yang sama saat sama-sama offline. Server menyimpan pindaian **paling awal**, dan meja yang kalah melihat jam meja lain di daftarnya. Mengirim batch yang sama dua kali tidak mengubah apa pun, jadi sinkronisasi aman diulang setelah koneksi putus. Halaman scanner sendiri disimpan service worker (`public/scanner-sw.js`), sehingga bisa dibuka ulang tanpa sinyal.
+
 ## API
 
 | Method dan path | Fungsi |
@@ -139,6 +180,8 @@ Kalau uang datang setelah hold habis, webhook mengambil slot yang masih kosong l
 | `POST /api/registrations/{id}/simulate` | Pembayaran satu klik untuk event demo di mode sandbox |
 | `GET /api/registrations/{id}` | Status, nomor BIB, dan kode tiket, dipantau halaman checkout setelah membayar |
 | `POST /api/webhooks/midtrans` | Notifikasi Midtrans: cek SHA-512, catat ke `webhook_events`, konfirmasi, nomor BIB, tanda tangan race pass, semua dalam satu transaksi |
+| `GET /api/scanner/{eventId}/manifest` | Manifest offline: pelari terkonfirmasi (BIB, nama, kategori, ukuran jersey, waktu check-in) dan kunci publik race pass. Hanya untuk penyelenggara event itu |
+| `POST /api/scanner/sync` | Check-in dari scanner, maksimal 200 per permintaan. Pindaian paling awal yang dipakai; aman dikirim ulang |
 | `GET /api/health` | Cek koneksi PostgreSQL dan Redis |
 
 ## Model data
@@ -211,6 +254,10 @@ TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/racegate_test npm 
 - **Signature Secret Key.** Sejak 28 Oktober 2026 Midtrans menandatangani notifikasi dengan kunci tersendiri, bukan server key. `MIDTRANS_SIGNATURE_KEY` dipakai kalau diisi.
 - **Simulasi pembayaran memanggil handler webhook langsung**, tidak lewat HTTP ke `/api/webhooks/midtrans`. Payload-nya tetap ditandatangani SHA-512 dan melewati pemeriksaan yang sama persis, termasuk notifikasi `pending` lalu `settlement`. Bedanya hanya tidak ada perjalanan jaringan ke server sendiri.
 - **Simulator mengembalikan slot pemenang setelah selesai**, supaya pengunjung berikutnya tetap menemukan 3 slot di kategori 100K.
+- **Panitia check-in memakai akun penyelenggara.** PRD menyebut "staff" tanpa peran tersendiri. Hak mereka dibatasi RLS: role `racegate_member` hanya boleh mengubah kolom `checked_in_at`, hanya di event miliknya.
+- **Manifest tidak berisi nomor HP, email, atau data medis.** Meja race pack hanya butuh BIB, nama, kategori, dan ukuran jersey. HP panitia lebih mudah hilang daripada server.
+- **Pindaian paling awal yang menang** saat dua meja offline memindai pelari yang sama. PRD tidak mengatur kasus ini.
+- **Kamera diizinkan untuk halaman situs ini sendiri** (`Permissions-Policy: camera=(self)`); mikrofon dan lokasi tetap ditolak.
 - **Next.js 16**, versi stabil terbaru, memenuhi syarat "Next.js 15+".
 
 ## Catatan belajar

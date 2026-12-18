@@ -136,3 +136,30 @@ Saat waktunya habis, slotnya sudah dikembalikan ke publik. Webhook mencoba "cons
 
 Midtrans mengulang notifikasi sampai mendapat jawaban 2xx. Tombol "Test notification URL" di dashboard Midtrans mengirim order id buatan yang tidak ada di database kita. Kalau dijawab 404, Midtrans terus mengulang. Notifikasi itu tetap harus lolos pemeriksaan tanda tangan, jadi menjawab 200 tidak membuka celah. Sebaliknya, tanda tangan salah dijawab 401 dan nominal yang berbeda dijawab 400.
 </details>
+
+## 16. Scanner di basecamp tidak punya internet. Bagaimana ia tahu sebuah race pass asli?
+
+**Petunjuk:** apa yang dibawa scanner dari manifest, dan apa yang tidak? Kenapa itu penting kalau HP panitia hilang?
+
+<details><summary>Jawaban</summary>
+
+Race pass adalah JWT yang ditandatangani server dengan kunci privat ES256. Manifest membawa kunci publiknya, dan browser memeriksa tanda tangan dengan `jwtVerify` dari `jose` tanpa menghubungi server. Kalau BIB atau nama di QR diubah, tanda tangannya tidak cocok lagi. Kunci publik hanya bisa memeriksa, tidak bisa membuat tanda tangan, jadi HP panitia yang hilang tidak bisa dipakai membuat pass palsu. Dengan HMAC, scanner harus memegang secret yang sama dengan server, dan secret itu bisa dipakai memalsukan pass.
+</details>
+
+## 17. Dua meja race pack sama-sama offline dan memindai pelari yang sama. Apa yang terjadi saat sinyal kembali?
+
+**Petunjuk:** lihat kondisi `WHERE` di `syncCheckins`. Apa yang terjadi kalau batch yang sama terkirim dua kali?
+
+<details><summary>Jawaban</summary>
+
+Server hanya mengisi `checked_in_at` kalau kolomnya masih kosong atau waktu pindaian yang datang lebih awal (`checked_in_at is null or checked_in_at > waktu baru`). Jadi pindaian paling awal yang menang, apa pun urutan sinkronnya. Meja yang kalah mendapat `ALREADY_CHECKED_IN` dengan jam meja lain dan menampilkannya di daftar. Batch yang terkirim dua kali mendapat hasil yang sama dan tidak mengubah data, jadi aman diulang setelah koneksi putus. Jam HP yang maju dipotong ke waktu server, supaya tidak ada check-in "besok".
+</details>
+
+## 18. Kenapa check-in ditulis ke IndexedDB dulu, bukan langsung dikirim ke server?
+
+**Petunjuk:** apa yang terjadi kalau tab tertutup atau HP mati sebelum sinyal kembali?
+
+<details><summary>Jawaban</summary>
+
+IndexedDB tersimpan di perangkat dan bertahan walau tab ditutup atau HP dimatikan. Setiap check-in dicatat di sana dengan tanda "belum terkirim", lalu dikirim saat ada sinyal (event `online`, setiap 15 detik, dan sesudah tiap check-in). Status terkirim baru diubah setelah server menjawab. Kalau hanya disimpan di state React, check-in hilang begitu halaman dimuat ulang, dan pelari yang sama bisa mengambil race pack dua kali.
+</details>
