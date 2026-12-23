@@ -54,7 +54,7 @@ export default function HomePage() {
               <p className="mt-1 text-lg text-muted">Back end developer, Yogyakarta</p>
             </div>
             <div className="space-y-4 text-lg leading-relaxed">
-              <p>Saya mahasiswa Magister Teknologi Informasi di Universitas Gadjah Mada. Sebelumnya saya membangun API dan basis data sebagai back end developer freelance di PT Stechoq Robotika Indonesia.</p>
+              <p>Saya mahasiswa Magister Teknologi Informasi di Universitas Gadjah Mada.</p>
               <p>RaceGate adalah proyek portofolio saya tentang konkurensi tinggi: penguncian atomik di Redis, pembayaran dengan webhook idempoten, dan tanda tangan digital yang bisa diverifikasi offline.</p>
               <div className="flex flex-wrap gap-3 pt-2">
                 <Button asChild><a href="https://www.linkedin.com/in/andi-bachdar-dd-62084a380" target="_blank" rel="me noopener noreferrer">Profil LinkedIn</a></Button>
